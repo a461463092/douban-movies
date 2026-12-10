@@ -110,11 +110,19 @@ class DetailWindow(tk.Toplevel):
     def _work(self):
         try:
             detail = douban.get_movie_detail(self.movie["id"], self.movie.get("title", ""))
-            self.after(0, self._fill, detail)
         except douban.DoubanError as e:
-            self.after(0, self._fill_error, str(e))
+            self._safe_after(self._fill_error, str(e))
         except Exception as e:
-            self.after(0, self._fill_error, "出错了：%s" % e)
+            self._safe_after(self._fill_error, "出错了：%s" % e)
+        else:
+            self._safe_after(self._fill, detail)
+
+    def _safe_after(self, func, *args):
+        """窗口被关掉之后 after 会抛 TclError，这里直接忽略"""
+        try:
+            self.after(0, func, *args)
+        except tk.TclError:
+            pass
 
     def _fill(self, detail):
         if not self.winfo_exists():
@@ -167,7 +175,7 @@ class DetailWindow(tk.Toplevel):
             try:
                 data = douban.download_poster(url)
                 if data:
-                    self.after(0, show, data)
+                    self._safe_after(show, data)
             except Exception:
                 pass
 

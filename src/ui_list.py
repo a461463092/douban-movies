@@ -61,12 +61,19 @@ class PosterLoader:
             url, callback = self._queue.get()
             try:
                 data = douban.download_poster(url)
-                if data:
-                    # tkinter 不是线程安全的，转图片和贴图都得回主线程做
-                    self._root.after(0, self._make_photo, url, data, callback)
             except Exception:
                 # 海报下不到就算了，不影响别的功能
-                pass
+                continue
+
+            if not data:
+                continue
+
+            # tkinter 不是线程安全的，转图片和贴图都得回主线程做
+            try:
+                self._root.after(0, self._make_photo, url, data, callback)
+            except tk.TclError:
+                # 窗口已经关了，这条线程也不用再待着
+                return
 
     def _make_photo(self, url, data, callback):
         try:
@@ -80,7 +87,12 @@ class PosterLoader:
         if len(self._cache) > 400:
             self._cache.clear()
         self._cache[url] = photo
-        callback(photo)
+
+        try:
+            callback(photo)
+        except tk.TclError:
+            # 卡片刚好被刷新掉了，这张图就不要了
+            pass
 
 
 class MovieList(ttk.Frame):
@@ -165,7 +177,7 @@ class MovieList(ttk.Frame):
         if self._loader is not None:
             # 图下回来了就把灰块换成图片
             self._loader.load(movie["poster"],
-                              lambda photo, lb=poster: lb.configure(image=photo))
+                              lambda photo, lb=poster: self._set_poster(lb, photo))
 
         info = tk.Frame(card, bg=CARD_BG)
         info.pack(side="left", fill="both", expand=True, padx=(0, 12), pady=10)
@@ -208,6 +220,20 @@ class MovieList(ttk.Frame):
                      font=("微软雅黑", 9), anchor="w").pack(fill="x", pady=(4, 0))
 
         self._bind_card(card, movie)
+
+    def _set_poster(self, label, photo):
+        """
+        把下好的图片贴到卡片上。
+
+        图片是后台慢慢下的，等的这会儿用户可能已经切了城市，
+        原来那张卡片连着 label 一起被销毁了。这时候再 configure 会报
+        invalid command name，所以先问一下控件还在不在。
+        """
+        try:
+            if label.winfo_exists():
+                label.configure(image=photo)
+        except tk.TclError:
+            pass
 
     def _cut(self, text, length):
         """太长就截断，加个省略号，免得多行把卡片撑变形"""
