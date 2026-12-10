@@ -311,13 +311,60 @@ def _try_page_intro(detail, movie_id):
         detail["intro"] = p.intro
 
 
+# 豆瓣的海报放在这几个镜像域名上，同一个文件每个域名都有
+POSTER_HOSTS = ("img3", "img2", "img1", "img9")   # 按实测的靠谱程度排，img3 最稳
+
+
+def _looks_like_image(data):
+    """看开头几个字节是不是真的图片，防止把豆瓣的错误页当成海报"""
+    if not data:
+        return False
+    return (data[:3] == b"\xff\xd8\xff"            # jpg
+            or data[:8] == b"\x89PNG\r\n\x1a\n"     # png
+            or data[:4] == b"RIFF"                  # webp
+            or data[:6] in (b"GIF87a", b"GIF89a"))
+
+
+def _mirror_urls(url):
+    """把这个图片地址换成其它镜像域名的地址，不是豆瓣图床就返回空列表"""
+    parts = urllib.parse.urlsplit(url)
+    if not parts.netloc.endswith("doubanio.com"):
+        return []
+
+    current = parts.netloc.split(".")[0]
+    urls = []
+    for host in POSTER_HOSTS:
+        if host == current:
+            continue
+        urls.append(urllib.parse.urlunsplit(parts._replace(netloc=host + ".doubanio.com")))
+    return urls
+
+
 def download_poster(url):
-    """下载海报图片的原始字节，界面上再转成能显示的图"""
+    """
+    下载海报图片的原始字节，界面上再转成能显示的图。
+
+    豆瓣的海报在 img1/img2/img3/img9 几个镜像域名上，同一个文件每个域名都有。
+    实测 img9 有时候会抽风返回 418，同一个地址换到 img3 就能正常出图，
+    所以碰到失败就换个域名再试，别因为一个域名犯病整部电影就没封面。
+
+    全都拿不到就返回 None，界面上留个灰块，不影响别的信息。
+    """
     if not url:
         return None
-    req = urllib.request.Request(url, headers={
-        "User-Agent": HEADERS["User-Agent"],
-        "Referer": "https://movie.douban.com/",
-    })
-    with _opener.open(req, timeout=10) as resp:
-        return resp.read()
+
+    for candidate in [url] + _mirror_urls(url):
+        try:
+            req = urllib.request.Request(candidate, headers={
+                "User-Agent": HEADERS["User-Agent"],
+                "Referer": "https://movie.douban.com/",
+            })
+            with _opener.open(req, timeout=8) as resp:
+                data = resp.read()
+            if _looks_like_image(data):
+                return data
+        except Exception:
+            # 这个域名不行，换下一个
+            continue
+
+    return None
