@@ -58,6 +58,9 @@ class NowPlayingParser(HTMLParser):
         """一部电影读完了，存起来。没标题或者没 id 的就当没读到"""
         if self._movie is None:
             return
+        # 豆瓣没评分的片子 data-score 是空的，偶尔会给个 0，统一成空字符串
+        if self._movie["score"].strip() in ("0", "0.0"):
+            self._movie["score"] = ""
         if self._movie["id"] and self._movie["title"]:
             self.movies.append(self._movie)
         self._movie = None

@@ -103,7 +103,11 @@ class App:
             self.load_city(self.city_uid, self.city_name)
 
     def _fill_city_box(self):
-        names = [c["name"] for c in self.cities]
+        # 页面上「热门」和下面 A-Z 里会有重复的城市，按名字去个重
+        names = []
+        for city in self.cities:
+            if city["name"] not in names:
+                names.append(city["name"])
         self.city_box["values"] = names
         if self.city_name in names:
             self.city_box.set(self.city_name)
