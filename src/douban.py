@@ -2,7 +2,7 @@
 """
 跟豆瓣打交道的一层，别的地方不要直接发请求。
 
-用到的三个地址（都是抓豆瓣网页时看出来的，不是官方文档里的）：
+用到的地址（都是抓豆瓣网页时看出来的，不是官方文档里的）：
 
 1. 正在热映（按城市）
    https://movie.douban.com/cinema/nowplaying/beijing/
@@ -14,10 +14,15 @@
 
 3. 电影基本信息
    https://movie.douban.com/j/subject_abstract?subject_id=xxx
-   也是 JSON，评分、导演、主演、类型、片长都在里面
+   也是 JSON，评分、导演、主演、类型、片长都在里面，很稳
 
-详情页 https://movie.douban.com/subject/xxx/ 有时候会被豆瓣的风控挡到
-sec.douban.com 去，所以简介是「能拿就拿，拿不到就算了」，不影响其它信息。
+4. 电影详情（手机版）
+   https://m.douban.com/rexxar/api/v2/movie/xxx
+   桌面详情页有风控，经常直接跳到验证页，简介就抓不到。
+   手机版这个接口反而干净，简介、评分、演员、类型一次全给。
+   代价是请求头里必须带 m.douban.com 的 Referer，不带就返回 400。
+
+所以取详情的顺序是：先用 3 打底，再用 4 补上简介，两条都失败才去啃网页。
 """
 
 import gzip
@@ -47,11 +52,20 @@ NOWPLAYING_URL = "https://movie.douban.com/cinema/nowplaying/{city}/"
 SUGGEST_URL = "https://movie.douban.com/j/subject_suggest"
 ABSTRACT_URL = "https://movie.douban.com/j/subject_abstract"
 SUBJECT_URL = "https://movie.douban.com/subject/{movie_id}/"
+REXXAR_URL = "https://m.douban.com/rexxar/api/v2/movie/{movie_id}"
+MOBILE_HOME = "https://m.douban.com/"
+
+# 手机版接口要求的请求头，Referer 必须是 m.douban.com 开头的
+MOBILE_HEADERS = dict(HEADERS)
+MOBILE_HEADERS["Referer"] = MOBILE_HOME
+MOBILE_HEADERS["Accept"] = "application/json"
 
 # 开一个带 cookie 的 opener，第一次访问页面时豆瓣会给个 bid cookie，
-# 后面再请求详情页就像同一个浏览器了，不那么容易被当成爬虫
+# 后面再请求就像同一个浏览器了，不那么容易被当成爬虫
 _cookie_jar = http.cookiejar.CookieJar()
 _opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(_cookie_jar))
+
+_mobile_ready = False   # 有没有去 m.douban.com 拿过 cookie
 
 
 class DoubanError(Exception):
@@ -59,7 +73,7 @@ class DoubanError(Exception):
     pass
 
 
-def _fetch(url, timeout=12, retry=1):
+def _fetch(url, timeout=12, retry=1, headers=None):
     """
     发一个 GET，返回 (内容字符串, 最终地址)。
 
@@ -70,7 +84,7 @@ def _fetch(url, timeout=12, retry=1):
     last_error = None
     for _ in range(retry + 1):
         try:
-            req = urllib.request.Request(url, headers=HEADERS)
+            req = urllib.request.Request(url, headers=headers or HEADERS)
             with _opener.open(req, timeout=timeout) as resp:
                 data = resp.read()
 
@@ -80,6 +94,7 @@ def _fetch(url, timeout=12, retry=1):
                     data = gzip.decompress(data)
                 elif encoding == "deflate":
                     data = zlib.decompress(data)
+
                 charset = resp.headers.get_content_charset() or "utf-8"
                 return data.decode(charset, "ignore"), resp.geturl()
         except urllib.error.HTTPError as e:
@@ -97,8 +112,8 @@ def _fetch(url, timeout=12, retry=1):
     raise last_error
 
 
-def _fetch_json(url, timeout=10):
-    text, _ = _fetch(url, timeout=timeout)
+def _fetch_json(url, timeout=10, headers=None, retry=1):
+    text, _ = _fetch(url, timeout=timeout, headers=headers, retry=retry)
     try:
         return json.loads(text)
     except ValueError:
@@ -155,11 +170,28 @@ def search_movies(keyword):
 
 def get_movie_detail(movie_id, title_hint=""):
     """
-    拿一部电影的详情。
+    拿一部电影的详情，三个来源依次上：
 
-    先用 JSON 接口把能拿的都拿了，再试着抓详情页补上剧情简介。
-    详情页抓不到不算错，简介给个空字符串就行。
+    1. subject_abstract：最稳，先把评分、导演、演员、类型这些打底
+    2. m.douban.com 的手机版接口：把简介补上，顺便修一下不完整的字段
+    3. 桌面详情页：前两条都没简介时才去啃 HTML（大概率被风控挡）
+
+    只要第 1 步成功了就算成功，后面两条拿不到也照样返回。
     """
+    detail = _detail_base(movie_id, title_hint)
+
+    rexxar = _try_rexxar(movie_id)
+    if rexxar:
+        _fill_from_rexxar(detail, rexxar)
+
+    if not detail["intro"]:
+        _try_page_intro(detail, movie_id)
+
+    return detail
+
+
+def _detail_base(movie_id, title_hint):
+    """打底：走 subject_abstract，这个接口基本不会被挡"""
     detail = {
         "id": movie_id,
         "title": title_hint,
@@ -194,26 +226,89 @@ def get_movie_detail(movie_id, title_hint=""):
     if isinstance(comment, dict):
         detail["short_comment"] = comment.get("content", "") or ""
 
-    # 片名优先用列表里的（干净），没有就用接口给的
     if not detail["title"]:
         detail["title"] = subject.get("title", "") or ""
 
-    # 再抓详情页，主要为了剧情简介
+    return detail
+
+
+def _try_rexxar(movie_id):
+    """试一把手机版接口，成功了返回原始 dict，不行返回 None"""
+    global _mobile_ready
+
+    try:
+        if not _mobile_ready:
+            # 先去 m.douban.com 走一圈，让 cookie 里带上它自己的 bid，
+            # 后面调接口才像正常访问过手机版页面的人
+            try:
+                _fetch(MOBILE_HOME, timeout=8, retry=0, headers=MOBILE_HEADERS)
+            except DoubanError:
+                pass
+            _mobile_ready = True
+
+        data = _fetch_json(REXXAR_URL.format(movie_id=movie_id),
+                           timeout=10, headers=MOBILE_HEADERS, retry=0)
+    except DoubanError:
+        return None
+
+    if not isinstance(data, dict) or not data.get("id"):
+        return None
+    return data
+
+
+def _fill_from_rexxar(detail, data):
+    """把手机版接口返回的东西合并进 detail。这一步只是拼装，可以单独测"""
+    rating = data.get("rating") or {}
+    if rating.get("value"):
+        detail["score"] = "%.1f" % float(rating["value"])
+        detail["star"] = rating.get("star_count") or 0
+
+    if data.get("year"):
+        detail["year"] = str(data["year"])
+
+    countries = data.get("countries") or []
+    if countries:
+        detail["region"] = " / ".join(countries)
+
+    durations = data.get("durations") or []
+    if durations:
+        detail["duration"] = " / ".join(durations)
+
+    directors = [d.get("name", "") for d in (data.get("directors") or []) if d.get("name")]
+    if directors:
+        detail["directors"] = directors
+
+    actors = [a.get("name", "") for a in (data.get("actors") or []) if a.get("name")]
+    if actors:
+        detail["actors"] = actors
+
+    if data.get("genres"):
+        detail["types"] = data["genres"]
+
+    if data.get("title"):
+        detail["title"] = data["title"]
+
+    intro = data.get("intro") or ""
+    if intro:
+        detail["intro"] = intro.strip()
+
+
+def _try_page_intro(detail, movie_id):
+    """兜底：去桌面详情页里找 property="v:summary" 那段"""
     try:
         html, final_url = _fetch(SUBJECT_URL.format(movie_id=movie_id), timeout=10, retry=0)
-        if "sec.douban.com" not in final_url:
-            p = DetailParser()
-            p.feed(html)
-            p.close()
-            if p.intro:
-                detail["intro"] = p.intro
-            if not detail["title"] and p.title:
-                detail["title"] = p.title
     except DoubanError:
-        # 简介拿不到不影响评分那些，界面上提示一句就行
-        pass
+        return
 
-    return detail
+    if "sec.douban.com" in final_url:
+        return
+
+    p = DetailParser()
+    p.feed(html)
+    p.close()
+
+    if p.intro:
+        detail["intro"] = p.intro
 
 
 def download_poster(url):
@@ -226,4 +321,3 @@ def download_poster(url):
     })
     with _opener.open(req, timeout=10) as resp:
         return resp.read()
-# probe

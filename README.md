@@ -67,7 +67,8 @@ build.bat
 | 电影列表 | 同上，页面里的 `#nowplaying` | 每部电影是一个 `<li class="list-item">`，片名、评分、导演、主演、片长都写在 `data-*` 属性里，不用再去解析里面的标签 |
 | 搜索 | `movie.douban.com/j/subject_suggest?q=关键词` | 返回 JSON 数组，豆瓣网页的搜索框打字时请求的就是它 |
 | 基本信息 | `movie.douban.com/j/subject_abstract?subject_id=xxx` | 返回 JSON，评分、导演、主演、类型、地区、片长都在里面 |
-| 剧情简介 | `movie.douban.com/subject/xxx/` | 简介只在详情页 HTML 里（`property="v:summary"`），没有对应的 JSON 接口 |
+| 剧情简介 | `m.douban.com/rexxar/api/v2/movie/xxx` | 手机版豆瓣用的接口，简介在 `intro` 字段里，还顺带给了评分、演员、类型。**请求头必须带 `Referer: https://m.douban.com/`**，不带直接返回 400 |
+| 详情页（兜底） | `movie.douban.com/subject/xxx/` | 只有上面两个都拿不到简介时，才去这个 HTML 里找 `property="v:summary"`。它经常被风控重定向到 `sec.douban.com` |
 
 几个抓页面时踩到的点：
 
@@ -90,7 +91,7 @@ build.bat
 
 ## 已知问题和取舍
 
-- 豆瓣详情页有风控，偶尔会跳到验证页导致简介为空，界面上会提示，其它信息（评分、导演等）走的是 JSON 接口，不受影响。
+- 简介优先走手机版接口，正常情况都能拿到。万一手机版也被挡了，会退回去啃详情页 HTML，两条都不行才显示「简介这次没拿到」，界面上会给出提示和「去网页看」的按钮，评分那些不受影响。
 - 城市下拉框里是页面上全部 300 多个城市，没有做输入过滤，因为 Combobox 本身可以按键盘首字母跳。
 - 没有做本地缓存，每次切城市都重新请求。数据量很小，几十 KB，做缓存反而容易看到过期数据。
 - 只做了电影，电视剧、综艺不在范围内。

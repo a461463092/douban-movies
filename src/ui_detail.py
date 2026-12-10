@@ -100,6 +100,7 @@ class DetailWindow(tk.Toplevel):
         self.intro_text.delete("1.0", "end")
         self.intro_text.insert("1.0", text)
         self.intro_text.configure(state="disabled")
+        self.intro_text.yview_moveto(0)
 
     # ---------- 数据 ----------
 
@@ -155,8 +156,8 @@ class DetailWindow(tk.Toplevel):
         if detail["intro"]:
             self._set_intro(detail["intro"])
         else:
-            self._set_intro("简介没拿到。\n豆瓣对详情页有风控，有时候会跳到验证页，"
-                            "过一会儿再点或者点下面的按钮去网页上看。")
+            self._set_intro("简介这次没拿到。\n豆瓣的两个接口都没给出来，多半是网络抖了一下，"
+                            "关掉重新点一次这部电影试试；还不行就点下面的按钮去网页上看。")
 
         self._load_poster(self.movie.get("poster", ""))
 
