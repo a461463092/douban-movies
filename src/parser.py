@@ -1,13 +1,4 @@
 # -*- coding: utf-8 -*-
-"""
-豆瓣页面里数据的抠取。
-
-豆瓣的「正在热映」页是服务端直接把数据渲染进 HTML 的，没有现成的 JSON 接口，
-所以只能自己从 HTML 里把电影信息捞出来。
-
-没用 BeautifulSoup，因为这儿要抠的东西很固定，标准库里的 html.parser 就够了，
-少一个第三方依赖，打包出来的 exe 也能小一点。
-"""
 
 from html.parser import HTMLParser
 

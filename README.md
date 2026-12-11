@@ -12,7 +12,7 @@
 
 ## 技术栈
 
-- Python 3.12，界面用标准库自带的 tkinter，不引 PyQt 这类框架
+- Python 3.12，界面用标准库自带的 tkinter。
 - 网络请求用 urllib，HTML 解析用 **html.parser**
 - 海报显示依赖 **Pillow**，不装也能跑，只是没有图，会有点不好看而已。
 - 打包用 **PyInstaller**，产出单文件 exe

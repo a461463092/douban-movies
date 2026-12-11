@@ -62,7 +62,6 @@ def _fetch(url, timeout=12, retry=1, headers=None):
             with _opener.open(req, timeout=timeout) as resp:
                 data = resp.read()
 
-                # 豆瓣有时候会压一下，没主动要也被压了，那就自己解开
                 encoding = (resp.headers.get("Content-Encoding") or "").lower()
                 if encoding == "gzip":
                     data = gzip.decompress(data)

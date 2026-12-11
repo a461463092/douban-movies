@@ -1,11 +1,4 @@
 # -*- coding: utf-8 -*-
-"""
-点某部电影弹出来的详情窗口。
-
-窗口先开出来显示「正在加载」，数据在后台线程拿，
-拿回来再填进去，这样点一下不会觉得卡。
-"""
-
 import io
 import threading
 import tkinter as tk
