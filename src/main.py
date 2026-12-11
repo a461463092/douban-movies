@@ -1,14 +1,4 @@
 # -*- coding: utf-8 -*-
-"""
-豆瓣热映桌面版 —— 程序入口。
-
-界面分三块：
-上面一条工具栏（切城市、搜索），中间电影列表，最下面一行状态提示。
-
-所有网络请求都丢到后台线程里做，结果用 root.after 回到主线程更新界面，
-tkinter 不允许在别的线程里直接改控件。
-"""
-
 import threading
 import tkinter as tk
 from tkinter import ttk
@@ -25,13 +15,13 @@ SUB_TEXT = "#8b949e"
 class App:
     def __init__(self, root):
         self.root = root
-        self.root.title("豆瓣热映 - 桌面版")
+        self.root.title("面试题 - 爬取热门豆瓣电影工具")
         self.root.geometry("920x680")
         self.root.minsize(780, 560)
         self.root.configure(bg=BG)
 
-        self.cities = []                # 城市列表，第一次加载之后才有
-        self.city_uid_by_name = {}      # 城市名 -> 拼音
+        self.cities = []                # 城市列表
+        self.city_uid_by_name = {}      # 城市名
         self.city_name = "北京"
         self.city_uid = "beijing"
 
@@ -209,12 +199,10 @@ class App:
 def main():
     root = tk.Tk()
     try:
-        # 高 DPI 屏幕上字会糊，这行能让界面清晰一点
         root.tk.call("tk", "scaling", 1.2)
     except tk.TclError:
         pass
     App(root)
-    # 内容都摆好之后再定一次窗口大小，不然会被控件撑宽
     root.update_idletasks()
     root.geometry("920x680")
     root.mainloop()

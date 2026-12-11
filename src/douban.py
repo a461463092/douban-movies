@@ -1,30 +1,4 @@
 # -*- coding: utf-8 -*-
-"""
-跟豆瓣打交道的一层，别的地方不要直接发请求。
-
-用到的地址（都是抓豆瓣网页时看出来的，不是官方文档里的）：
-
-1. 正在热映（按城市）
-   https://movie.douban.com/cinema/nowplaying/beijing/
-   服务端渲染的整页 HTML，城市用拼音拼在路径里
-
-2. 搜索联想
-   https://movie.douban.com/j/subject_suggest?q=关键词
-   网页搜索框打字时就是请求它，返回 JSON 数组
-
-3. 电影基本信息
-   https://movie.douban.com/j/subject_abstract?subject_id=xxx
-   也是 JSON，评分、导演、主演、类型、片长都在里面，很稳
-
-4. 电影详情（手机版）
-   https://m.douban.com/rexxar/api/v2/movie/xxx
-   桌面详情页有风控，经常直接跳到验证页，简介就抓不到。
-   手机版这个接口反而干净，简介、评分、演员、类型一次全给。
-   代价是请求头里必须带 m.douban.com 的 Referer，不带就返回 400。
-
-所以取详情的顺序是：先用 3 打底，再用 4 补上简介，两条都失败才去啃网页。
-"""
-
 import gzip
 import http.cookiejar
 import json
