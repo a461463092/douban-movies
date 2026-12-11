@@ -1,7 +1,7 @@
 # 豆瓣热映 · 桌面版
 
 看豆瓣「正在热映」电影的 Windows 桌面小工具：切城市、搜电影、点进去看详情。
-数据实时从豆瓣网站取，本地不存库。
+数据实时从豆瓣网站取。
 
 ## 功能
 
@@ -12,9 +12,9 @@
 
 ## 技术栈
 
-- **Python 3.8+**（开发用 3.12），界面用标准库自带的 **tkinter**，不引 PyQt 这类框架
-- 网络请求用 **urllib**，HTML 解析用 **html.parser**，都是标准库，没有 requests 和 BeautifulSoup
-- 海报显示依赖 **Pillow**，不装也能跑，只是没有图
+- Python 3.12，界面用标准库自带的 tkinter，不引 PyQt 这类框架
+- 网络请求用 urllib，HTML 解析用 **html.parser**
+- 海报显示依赖 **Pillow**，不装也能跑，只是没有图，会有点不好看而已。
 - 打包用 **PyInstaller**，产出单文件 exe
 
 ## 本地运行
@@ -37,7 +37,7 @@ pip install pyinstaller
 pyinstaller --noconfirm --clean --onefile --windowed --name DoubanHot src\main.py
 ```
 
-产物在 `dist\DoubanHot.exe`，单个文件，拷到别的 Windows 机器上双击就能用。
+产物为 `dist\DoubanHot.exe`，单个文件
 
 ## 目录结构
 
@@ -68,7 +68,3 @@ build.bat
 - 每个请求带序号，切城市时旧结果回来会被丢掉
 - 海报按 img3 → img2 → img1 换域名重试，并用文件头确认拿到的是真图片
 - 桌面详情页有风控，简介走手机版接口，详情页只做兜底
-
-## 说明
-
-数据来自豆瓣电影，仅供学习交流使用，请勿用于商业用途。
